@@ -27,7 +27,7 @@ To get a local copy of the project up and running, follow the steps below.
 - Load the project environment from the lockfile with `renv::restore()`
 
 3. **Download and extract input datasets**
-- Download "data.zip" from XXXX.
+- Download "data.zip" from https://doi.org/10.5281/zenodo.17697904.
 - Extract data.zip to project directory.
 
 4. **Run the scripts in numeric order**
