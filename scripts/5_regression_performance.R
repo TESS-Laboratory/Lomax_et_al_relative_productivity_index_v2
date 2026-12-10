@@ -138,10 +138,56 @@ ggsave(
   width = 24, height = 20, units = "cm", dpi = 250
 )
 
-## 6. Spatial comparison with previous versions ----
+## 6. Visualise RPI over time ----
 
-# Load v1 and v2 RPI rasters and crop/mask to consistent spatial extent
 rpi_rast_v2 <- rast("data/processed/raster/outputs/rpi_rast_v2.tif")
+rpi_v2 <- subset(rpi_rast_v2, str_detect(names(rpi_rast_v2), "rpi"))
+
+names(rpi_v2) <- str_replace(names(rpi_v2), "rpi.", "")
+
+rpi_ts_map <- tm_shape(ke_tz, is.main = FALSE) +
+  tm_fill(fill = "grey95") +
+  tm_shape(rpi_v2, is.main = TRUE) +
+  tm_raster(
+    col.scale = tm_scale_continuous(
+      limits = c(0.2, 1),
+      outliers.trunc = c(TRUE, TRUE),
+      values = "viridis"),
+    col.legend = tm_legend(show = FALSE)
+  ) +
+  tm_shape(ke_tz) +
+  tm_borders(col = "black") +
+  tm_facets_wrap(nrow = 4, ncol= 6) +
+  tm_layout(asp = 3/4, frame = FALSE,
+            panel.label.bg.color = "white",
+            panel.label.size = 3,
+            panel.label.frame = FALSE)
+
+rpi_ts_map_legend <- tm_shape(rpi_v2[[1]]) +
+  tm_raster(
+    col.scale = tm_scale_continuous(
+      limits = c(0.2, 1),
+      values = "viridis",
+      values.range = c(0,1),
+      outliers.trunc = c(TRUE, TRUE)
+    ),
+    col.legend = tm_legend(
+      title = "RPI",
+      reverse = TRUE,
+      frame = FALSE
+    ),
+  ) +
+  tm_layout(legend.only = TRUE)
+
+tmap_save(rpi_ts_map, "results/figures/rpi_v2_ts_map.png",
+          width = 24, height = 24, units = "cm", dpi = 300)
+
+tmap_save(rpi_ts_map_legend, "results/figures/rpi_v2_ts_map_legend.png",
+          width = 4, height = 8, units = "cm", dpi = 300)
+
+## 7. Spatial comparison with previous versions ----
+
+# Load v1 RPI raster and crop/mask v2 to consistent spatial extent
 rpi_rast_v1 <- rast("data/raw/raster/rpi_rast_v1.tif")
 
 rpi_rast_v1_crop <- rpi_rast_v1 %>%
@@ -168,28 +214,34 @@ rpi_rast_v2_crop <- rpi_rast_v2 %>%
 
 # Calculate pixel-wise performance in explaining temporal extent
 
-gpp_actual_v2 <- subset(rpi_rast_v2_crop, str_detect(names(rpi_rast_v2_crop), "GPP"))
-gpp_pred_v2 <- subset(rpi_rast_v2_crop, str_detect(names(rpi_rast_v2_crop), regex("^gpp_predicted")))
-
-# gpp_actual_v2_subset <- subset(rpi_rast_v2_crop, str_detect(names(rpi_rast_v2_crop), "GPP"))
-# gpp_pred_v2_subset <- subset(rpi_rast_v2_crop, str_detect(names(rpi_rast_v2_crop), regex("^gpp_predicted")))
-
+# RPI v1
 gpp_actual_v1 <- subset(rpi_rast_v1_crop, str_detect(names(rpi_rast_v1_crop), "GPP"))
 gpp_pred_v1 <- subset(rpi_rast_v1_crop, str_detect(names(rpi_rast_v1_crop), regex("^gpp_predicted")))
 
-# Load RESTREND raster for comparison
+# Full RPI V2 extent
+gpp_actual_v2 <- subset(rpi_rast_v2, str_detect(names(rpi_rast_v2), "GPP"))
+gpp_pred_v2 <- subset(rpi_rast_v2, str_detect(names(rpi_rast_v2), regex("^gpp_predicted")))
+
+# Cropped and masked for comparison with RPI v1
+gpp_actual_v2_crop <- crop(gpp_actual_v2, rpi_rast_v1_crop[[1]], mask = TRUE)[[1:nlyr(gpp_actual_v1)]]
+gpp_pred_v2_crop <- crop(gpp_pred_v2, rpi_rast_v1_crop[[1]], mask = TRUE)[[1:nlyr(gpp_pred_v1)]]
+
+# Load RESTREND raster for comparison and crop to v1 extent
 restrend <- rast("data/processed/raster/outputs/restrend.tif")
-restrend_crop <- crop(restrend, gpp_actual_v2[[1]], mask = TRUE)[[1:nlyr(gpp_actual_v2)]]
-restrend_preds <- gpp_actual_v2 - restrend_crop
+restrend_crop <- crop(restrend, gpp_actual_v2_crop[[1]], mask = TRUE)[[1:nlyr(gpp_actual_v2_crop)]]
+restrend_preds <- gpp_actual_v2_crop - restrend_crop
 names(restrend_preds) <- str_replace(names(restrend_crop), "resid", "pred")
 
-perf_v2_temporal <- calc_performance_raster(gpp_actual_v2, gpp_pred_v2)
+perf_v2_temporal_full <- calc_performance_raster(gpp_actual_v2, gpp_pred_v2)
+perf_v2_temporal_crop <- calc_performance_raster(gpp_actual_v2_crop, gpp_pred_v2_crop)
 perf_v1_temporal <- calc_performance_raster(gpp_actual_v1, gpp_pred_v1)
 perf_restrend_temporal <- calc_performance_raster(gpp_actual_v2, restrend_preds)
 
-
-writeRaster(perf_v2_temporal,
-            "data/processed/raster/performance/temporal_performance_v2.tif",
+writeRaster(perf_v2_temporal_full,
+            "data/processed/raster/performance/temporal_performance_v2_full.tif",
+            overwrite = TRUE)
+writeRaster(perf_v2_temporal_crop,
+            "data/processed/raster/performance/temporal_performance_v2_crop.tif",
             overwrite = TRUE)
 writeRaster(perf_v1_temporal,
             "data/processed/raster/performance/temporal_performance_v1.tif",
@@ -198,13 +250,14 @@ writeRaster(perf_restrend_temporal,
             "data/processed/raster/performance/temporal_performance_restrend.tif",
             overwrite = TRUE)
 
-perf_v2_temporal <- rast("data/processed/raster/performance/temporal_performance_v2.tif")
+perf_v2_temporal_full <- rast("data/processed/raster/performance/temporal_performance_v2_full.tif")
+perf_v2_temporal_crop <- rast("data/processed/raster/performance/temporal_performance_v2_crop.tif")
 perf_v1_temporal <- rast("data/processed/raster/performance/temporal_performance_v1.tif")
 perf_restrend_temporal <- rast("data/processed/raster/performance/temporal_performance_restrend.tif")
 
-# Plot performance metrics
+# Plot performance metrics (using RPI v1, v2 cropped/masked and RESTREND cropped/masked)
 
-performance_df <- as.data.frame(perf_v2_temporal, cells = TRUE) %>%
+performance_df <- as.data.frame(perf_v2_temporal_crop, cells = TRUE) %>%
   rename_with(~ paste0(.x, ".v2"), -cell) %>%
   left_join(as.data.frame(perf_v1_temporal, cells = TRUE) %>% rename_with(~paste0(.x, ".v1"), -cell)) %>%
   left_join(as.data.frame(perf_restrend_temporal, cells = TRUE) %>% rename_with(~paste0(.x, ".restrend"), -cell)) %>%
@@ -237,8 +290,8 @@ ggsave("results/figures/temporal_performance_hist.png",
 
 # Calculate overall performance in explaining spatial patterns in mean GPP
 
-gpp_actual_v2_mean <- mean(gpp_actual_v2)
-gpp_pred_v2_mean <- mean(gpp_pred_v2)
+gpp_actual_v2_mean <- mean(gpp_actual_v2_crop)
+gpp_pred_v2_mean <- mean(gpp_pred_v2_crop)
 
 gpp_actual_v1_mean <- mean(gpp_actual_v1)
 gpp_pred_v1_mean <- mean(gpp_pred_v1)
@@ -254,8 +307,8 @@ fill <- tm_shape(ke_tz, is.main = FALSE) +
 borders <- tm_shape(ke_tz) +
   tm_borders(col = "black")
 
-best_mae <- which.min(c(perf_restrend_temporal$mae, perf_v1_temporal$mae, perf_v2_temporal$mae))
-best_rsq <- which.max(c(perf_restrend_temporal$rsq, perf_v1_temporal$rsq, perf_v2_temporal$rsq))
+best_mae <- which.min(c(perf_restrend_temporal$mae, perf_v1_temporal$mae, perf_v2_temporal_crop$mae))
+best_rsq <- which.max(c(perf_restrend_temporal$rsq, perf_v1_temporal$rsq, perf_v2_temporal_crop$rsq))
 
 generate_performance_map <- function(performance_rast, metric, palette) {
   # Prep data
@@ -446,7 +499,7 @@ temporal_performance_hist_rsq <- performance_df %>%
   scale_fill_manual(values = c("#ff7152", "#7152ff", "#52ff71"), labels = c("RESTREND", "RPI v1", "RPI v2")) +
   coord_cartesian(xlim = c(-0.5, 1)) +
   geom_vline(xintercept = 0, colour = "grey10") +
-  labs(x = expression(R^2), y = "", fill = "Version") +
+  labs(x = expression(R^2), y = "Density", fill = "Version") +
   theme(legend.position = "bottom")
 
 ggsave("results/figures/perf_hist_mae.png", temporal_performance_hist_mae,
