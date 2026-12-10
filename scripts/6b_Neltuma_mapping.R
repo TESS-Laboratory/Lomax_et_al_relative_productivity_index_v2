@@ -14,7 +14,8 @@ END <- 2018
 
 # RPI annual rasters
 
-rpi_map <- rast("data/processed/raster/rpi_rast_sp.tif")
+rpi_rast_v2 <- rast("data/processed/raster/outputs/rpi_rast_v2.tif")
+rpi_map <- subset(rpi_rast_v2, str_detect(names(rpi_rast_v2), "rpi"))
 
 # Regional land cover map
 
