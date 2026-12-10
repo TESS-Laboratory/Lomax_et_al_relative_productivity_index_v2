@@ -11,7 +11,8 @@ source("scripts/load.R")
 
 # RPI and covariate rasters
 
-rpi_map <- rast("data/processed/raster/outputs/rpi_rast_v2.tif")
+rpi_rast_v2 <- rast("data/processed/raster/outputs/rpi_rast_v2.tif")
+rpi_map <- subset(rpi_rast_v2, str_detect(names(rpi_rast_v2), "rpi"))
 
 # Tree cover raster
 
@@ -41,8 +42,8 @@ nakuru <- filter(np, NAME == "Lake Nakuru")
 
 # Prepare rasters
 
-rpi_gpp_only <- subset(rpi_map, str_detect(names(rpi_map), "rpi|GPP"))
-rpi_only <- subset(rpi_map, str_detect(names(rpi_map), "rpi"))
+rpi_gpp_only <- subset(rpi_rast_v2, str_detect(names(rpi_map), "rpi|GPP"))
+rpi_only <- subset(rpi_rast_v2, str_detect(names(rpi_map), "rpi"))
 
 rpi_nakuru <- crop(rpi_only, nakuru, mask = TRUE)
 
@@ -94,26 +95,28 @@ np_ts <- rpi_gpp_low_tc %>%
 nakuru_ts <- filter(np_ts, NAME == "Lake Nakuru")
 
 gpp_ts <- ggplot(np_ts, aes(x = year, y = GPP, group = NAME, colour = Designation)) +
-  geom_line(alpha = 0.2) +
-  geom_line(data = nakuru_ts, lwd = 0.8, colour = "red") +
+  geom_line(alpha = 0.4, lwd = 0.8) +
+  geom_line(data = nakuru_ts, lwd = 1, colour = "red") +
   theme_bw() +
   geom_vline(xintercept = 2015) +
   ylim(0, 6000) +
-  labs(x = "Year", y = expression(GPP~(g~C~m^-2~y^-1)))
+  labs(x = "Year", y = expression(GPP~(g~C~m^-2~y^-1))) +
+  guides(colour = guide_legend(override.aes = list(alpha = 1)))
 
 rpi_ts <- ggplot(np_ts, aes(x = year, y = rpi, group = NAME, colour = Designation)) +
-  geom_line(alpha = 0.2) +
-  geom_line(data = nakuru_ts, lwd = 0.8, colour = "red") +
+  geom_line(alpha = 0.4, lwd = 0.8) +
+  geom_line(data = nakuru_ts, lwd = 1, colour = "red") +
   theme_bw() +
   geom_vline(xintercept = 2015) +
   coord_cartesian(ylim = c(0, 1.2)) +
-  labs(x = "Year", y = "RPI")
+  labs(x = "Year", y = "RPI") +
+  guides(colour = guide_legend(override.aes = list(alpha = 1)))
 
 ts_plot <- rpi_ts + gpp_ts + plot_layout(nrow = 2, axes = "collect", guides = "collect") &
   theme(legend.position='bottom')
 
 ggsave("results/figures/np_ts_plot.png", ts_plot,
-       width = 20, height = 16, units = "cm", dpi = 250)
+       width = 20, height = 16, units = "cm", dpi = 500)
 
 ## 4B: Visualisation of RPI change after 2015
 
